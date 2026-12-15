@@ -726,6 +726,12 @@ list.addEventListener('input',e=>{
 });
 list.addEventListener('click',e=>{if(e.target.dataset.act!=='del')return;const id=e.target.closest('li').dataset.id;D.msgs=D.msgs.filter(m=>m.id!==id);save();renderList()});
 $('#filter').onchange=renderList;$('#search').oninput=renderList;
+/* 파일 내려받기: 아티팩트 뷰어에서는 downloads 권한, 그 밖에는 일반 링크 */
+let dlNs;const dlP=(window.claude&&window.claude.use)?window.claude.use('downloads').then(n=>dlNs=n,()=>dlNs=null):Promise.resolve(dlNs=null);
+async function saveFile(blob,name){
+  if(dlNs){try{await dlNs.save({filename:name,data:blob});return true}catch(e){try{await dlNs.save({filename:name,data:new Uint8Array(await blob.arrayBuffer())});return true}catch(e2){return false}}}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();return true}catch(e){return false}
+}
 /* 넣기: 줄 · 표(엑셀/CSV) · 파일 */
 const clean=v=>String(v??'').replace(/\s+/g,' ').trim().replace(/^["'“”]+|["'“”]+$/g,'');
 const isOk=v=>/^(o|ㅇ|y|yes|true|1|승인|v|✓|○)$/i.test(String(v??'').trim());
@@ -784,7 +790,7 @@ way.addEventListener('drop',e=>{e.preventDefault();way.classList.remove('drag');
 $('#add').onclick=()=>{const v=$('#bulk').value;if(!v.trim()){toast('넣을 문구가 없습니다');return}if(addRows(parseText(v),''))$('#bulk').value=''};
 $('#tpl').onclick=async()=>{
   const rows=[['문구','보낸 사람 표시','승인'],['3년 동안 고마웠어. 어디서든 잘 지내!','3반 누군가','O'],['선생님, 감사했습니다.','','']];
-  const dl=(blob,n)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=n;a.click()};
+  const dl=saveFile;
   try{const X=await loadXLSX();const wb=X.utils.book_new();const ws=X.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:70},{wch:20},{wch:8}];X.utils.book_append_sheet(wb,ws,'문구');dl(new Blob([X.write(wb,{type:'array',bookType:'xlsx'})]),'졸업식-문구-양식.xlsx')}
   catch(e){dl(new Blob(['﻿'+rows.map(r=>r.map(c=>`"${c}"`).join(',')).join('\r\n')],{type:'text/csv'}),'졸업식-문구-양식.csv')}
   toast('양식을 내려받았습니다');
@@ -804,7 +810,7 @@ $('#delwait').onclick=e=>{
 $('#music').onchange=e=>{const f=e.target.files[0];if(!f)return;if(audio){audio.pause();URL.revokeObjectURL(audio.src)}audio=new Audio(URL.createObjectURL(f));audio.loop=true;$('#mname').textContent=f.name};
 $('#exp').onclick=()=>{
   const s=JSON.stringify(D,null,1);const bk=$('#bk');bk.style.display='block';bk.value=s;bk.select();
-  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'application/json'}));a.download='졸업식-문구-백업.json';a.click()}catch(e){}
+  saveFile(new Blob([s],{type:'application/json'}),'졸업식-문구-백업.json');
   if(navigator.clipboard)navigator.clipboard.writeText(s).then(()=>toast('백업을 내려받고 클립보드에도 복사했습니다'),()=>toast('아래 상자의 내용을 복사해 두세요'));
 };
 function load(txt){try{const d=JSON.parse(txt);if(!Array.isArray(d.msgs))throw 0;D={set:{...DEF,...d.set},msgs:d.msgs.map(m=>({id:m.id||uid(),text:String(m.text||''),from:String(m.from||''),ok:!!m.ok,...(m.s?{s:1}:{})}))};save();init();toast(`문구 ${D.msgs.length}개를 불러왔습니다`)}catch(e){toast('백업 형식이 아닙니다')}}
