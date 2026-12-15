@@ -23,6 +23,17 @@ button{cursor:pointer}
 .top p{margin:8px 0 0;color:var(--mute)}
 .go{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .go small{color:var(--mute);font-size:13px}
+.acct{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);flex-wrap:wrap;justify-content:flex-end}
+.acct.on #acst{color:#1f9d63;font-weight:700}
+#login{border:0;border-radius:20px;padding:0;width:min(420px,92vw);box-shadow:0 30px 80px rgba(0,0,0,.3)}
+#login::backdrop{background:rgba(20,20,30,.5)}
+#login form{display:grid;gap:12px;padding:28px}
+#login h2{margin:0}
+#login label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+#login input{border:1px solid var(--line);border-radius:10px;padding:12px;font-size:16px;color:var(--ink)}
+#lerr{margin:0;color:#b3263f;font-size:14px;min-height:1.2em}
+.lbtn{display:flex;justify-content:flex-end;gap:10px}
+.lbtn .primary{padding:12px 26px;font-size:16px}
 .primary{background:var(--acc);color:#fff;border:0;border-radius:999px;padding:16px 34px;font-size:19px;font-weight:700;box-shadow:0 8px 24px rgba(216,52,95,.3);transition:transform .15s}
 .primary:hover{transform:translateY(-2px)}
 main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);padding:24px clamp(16px,3vw,40px) 60px;max-width:1680px;margin:0 auto}
@@ -260,6 +271,7 @@ body.play.cur #hud{opacity:1;transform:translate(-50%,0);pointer-events:auto}
     <p>문구를 넣고 승인한 뒤 스타일과 시간을 고르면, 미리보기가 바로 돌아갑니다.</p>
   </div>
   <div class="go">
+    <div class="acct"><span id="acst">체험 모드 · 이 브라우저에만 저장</span><button class="ghost" id="loginbtn">선생님 로그인</button></div>
     <button id="start" class="primary">상영 시작</button>
     <small>Space 일시정지 · → 다음 · F 전체화면 · Esc 종료</small>
   </div>
@@ -357,6 +369,17 @@ body.play.cur #hud{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 </main>
 </div>
 <div id="toast"></div>
+<dialog id="login">
+  <form id="loginf">
+    <h2>선생님 로그인</h2>
+    <p class="hint" id="loginhint">로그인하면 문구와 설정이 학교 저장소에 보관되어, 어느 컴퓨터에서든 같은 목록으로 상영할 수 있습니다.</p>
+    <label>아이디<input id="lid" autocomplete="username" required></label>
+    <label>비밀번호<input id="lpw" type="password" autocomplete="current-password" required></label>
+    <p id="lerr"></p>
+    <div class="lbtn"><button type="button" class="ghost" id="lcancel">취소</button><button class="primary" id="lgo">로그인</button></div>
+  </form>
+</dialog>
+<script src="firebase-config.js"></script>
 
 <script>
 {
@@ -378,7 +401,9 @@ try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!D||!Array.isArray(D.msgs))D={set:{},msgs:sampleMsgs()};
 D.set={...DEF,...D.set};
 let saveT=0;
-const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}},250)};
+const save=()=>{clearTimeout(saveT);saveT=setTimeout(()=>{if(!cloud.doc){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}}},250);push()};
+const cloud={doc:null,dirty:false,t:0,user:null};
+let push=()=>{};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2200)};
 
 /* ---------- 무대 ---------- */
@@ -741,7 +766,7 @@ function addRows(rows,src){
   // 머리글 찾기
   let ti=0,fi=1,oi=-1,start=0;
   const h=rows[0].map(c=>clean(c));
-  const find=re=>h.findIndex(c=>c.length<=20&&re.test(c));
+  const find=re=>rows.length>1?h.findIndex(c=>c.length<=12&&!/[.!?,~]/.test(c)&&re.test(c)):-1;
   const tHead=find(/문구|내용|메시지|하고 ?싶은|한마디|남기는 말|message|text/i);
   if(tHead>=0||find(/보낸|이름|표시|작성|from|name/i)>=0){
     start=1;ti=tHead;fi=find(/보낸|표시|from|닉네임|이름|name|작성/i);oi=find(/승인|ok|확인/i);
@@ -816,6 +841,89 @@ $('#exp').onclick=()=>{
 function load(txt){try{const d=JSON.parse(txt);if(!Array.isArray(d.msgs))throw 0;D={set:{...DEF,...d.set},msgs:d.msgs.map(m=>({id:m.id||uid(),text:String(m.text||''),from:String(m.from||''),ok:!!m.ok,...(m.s?{s:1}:{})}))};save();init();toast(`문구 ${D.msgs.length}개를 불러왔습니다`)}catch(e){toast('백업 형식이 아닙니다')}}
 $('#imp').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(load);e.target.value=''};
 $('#imptxt').onclick=()=>{const bk=$('#bk');if(bk.style.display!=='block'||!bk.value.trim()){bk.style.display='block';bk.value='';bk.placeholder='여기에 백업 내용을 붙여 넣고 다시 누르세요';bk.focus();return}load(bk.value)};
+
+/* ---------- 선생님 로그인 · 학교 저장소 (Firebase) ---------- */
+{
+const FBC=window.FB_CONFIG&&window.FB_CONFIG.apiKey?window.FB_CONFIG:null;
+const DOMAIN=window.FB_ID_DOMAIN||'school.local';
+const SDK='https://www.gstatic.com/firebasejs/10.12.2/';
+const js=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=no;document.head.append(s)});
+let fb=null,unsub=null;
+const st=(t,on)=>{$('#acst').textContent=t;$('.acct').classList.toggle('on',!!on)};
+async function boot(){
+  if(fb)return fb;
+  await js(SDK+'firebase-app-compat.js');
+  await Promise.all([js(SDK+'firebase-auth-compat.js'),js(SDK+'firebase-firestore-compat.js')]);
+  firebase.initializeApp(FBC);
+  fb={auth:firebase.auth(),db:firebase.firestore()};
+  fb.auth.onAuthStateChanged(onUser);
+  return fb;
+}
+push=function(){
+  if(!cloud.doc)return;cloud.dirty=true;st('저장 중…',1);clearTimeout(cloud.t);
+  cloud.t=setTimeout(()=>{
+    const doc=cloud.doc;
+    doc.set({set:D.set,msgs:D.msgs,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),by:cloud.user.email})
+      .then(()=>{if(cloud.doc===doc){cloud.dirty=false;st(`${name(cloud.user)} 선생님 · 저장됨`,1)}})
+      .catch(()=>{st('저장 실패 · 다시 시도해 주세요');cloud.dirty=false});
+  },700);
+};
+const name=u=>(u.email||'').replace('@'+DOMAIN,'');
+function onUser(u){
+  if(unsub){unsub();unsub=null}
+  cloud.user=u;
+  $('#loginbtn').textContent=u?'로그아웃':'선생님 로그인';
+  if(!u){
+    cloud.doc=null;
+    let d=null;try{d=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+    D=d&&Array.isArray(d.msgs)?{set:{...DEF,...d.set},msgs:d.msgs}:{set:{...DEF},msgs:sampleMsgs()};
+    st('체험 모드 · 이 브라우저에만 저장');refresh();return;
+  }
+  st('불러오는 중…',1);
+  const doc=fb.db.doc('shows/main');
+  unsub=doc.onSnapshot(snap=>{
+    if(snap.metadata.hasPendingWrites)return;
+    if(!snap.exists){cloud.doc=doc;push();toast('학교 저장소를 새로 만들었습니다');return}
+    cloud.doc=doc;
+    if(cloud.dirty)return;
+    const r=snap.data();
+    D={set:{...DEF,...r.set},msgs:Array.isArray(r.msgs)?r.msgs:[]};
+    st(`${name(u)} 선생님 · 저장됨`,1);refresh();
+  },err=>{
+    cloud.doc=null;st('이 계정은 저장소 권한이 없습니다');
+    toast('관리자에게 이 계정을 선생님 명단(teachers)에 추가해 달라고 요청하세요');
+  });
+}
+function refresh(){
+  const typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#list,.fields,#bulk');
+  [['gap','gap'],['dur','dur'],['per','per'],['sub','sub'],['title-in','title'],['end','end']].forEach(([id,k])=>{if(document.activeElement!==$('#'+id))$('#'+id).value=D.set[k]});
+  ['mix','shuffle','loop','hold','fs'].forEach(k=>$('#'+k).checked=!!D.set[k]);
+  after('gap');renderStyles();
+  if(typing)est();else renderList();
+  if(!body.classList.contains('play'))run(true);
+}
+const dlg=$('#login');
+$('#loginbtn').onclick=async()=>{
+  if(cloud.user){fb.auth.signOut();toast('로그아웃했습니다');return}
+  if(!FBC){toast('아직 학교 저장소(Firebase)가 연결되지 않았습니다. 지금은 체험 모드입니다.');return}
+  $('#lerr').textContent='';dlg.showModal();$('#lid').focus();
+};
+$('#lcancel').onclick=()=>dlg.close();
+$('#loginf').onsubmit=async e=>{
+  e.preventDefault();$('#lerr').textContent='';$('#lgo').disabled=true;
+  const id=$('#lid').value.trim(),pw=$('#lpw').value;
+  try{
+    await boot();
+    await fb.auth.signInWithEmailAndPassword(id.includes('@')?id:`${id}@${DOMAIN}`,pw);
+    dlg.close();$('#lpw').value='';toast('로그인했습니다');
+  }catch(err){
+    const c=err&&err.code||'';
+    $('#lerr').textContent=/invalid|wrong-password|user-not-found/.test(c)?'아이디 또는 비밀번호가 맞지 않습니다.':/too-many/.test(c)?'시도가 너무 많습니다. 잠시 뒤 다시 해 주세요.':/network/.test(c)||!c?'저장소에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.':'로그인하지 못했습니다 ('+c+')';
+  }
+  $('#lgo').disabled=false;
+};
+if(FBC)boot().catch(()=>st('저장소 연결 실패 · 체험 모드'));
+}
 
 function init(){
   [['gap','gap'],['dur','dur'],['per','per'],['sub','sub'],['title-in','title'],['end','end']].forEach(([id,k])=>$('#'+id).value=D.set[k]);

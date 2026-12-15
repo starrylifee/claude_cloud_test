@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // teachers 컬렉션에 이메일(예: kim@school.local)을 문서 ID로 등록한 계정만 읽고 쓸 수 있습니다.
+    function isTeacher() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/teachers/$(request.auth.token.email));
+    }
+    match /shows/{showId} {
+      allow read, write: if isTeacher();
+    }
+    match /teachers/{email} {
+      allow read: if request.auth != null && request.auth.token.email == email;
+      allow write: if false;
+    }
+  }
+}
